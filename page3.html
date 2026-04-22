@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BangDream迷途之子天气查询</title>
+    <!-- Tailwind CSS v3 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <!-- 统一的 Tailwind 配置 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#EC4899',
+                        dark: '#1E293B',
+                        light: '#F8FAFC',
+                        success: '#10B981',
+                        warning: '#F59E0B',
+                        danger: '#EF4444',
+                        info: '#3B82F6',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-in-out',
+                        'slide-up': 'slideUp 0.5s ease-in-out',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                    },
+                    backdropBlur: {
+                        xs: '2px',
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .text-shadow {
+                text-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            }
+            .text-shadow-lg {
+                text-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            }
+            .bg-glass {
+                @apply bg-white bg-opacity-20 backdrop-blur-md border border-white border-opacity-20 shadow-lg;
+            }
+            .bg-glass-dark {
+                @apply bg-dark bg-opacity-30 backdrop-blur-md border border-white border-opacity-10 shadow-lg;
+            }
+            .transition-all-300 {
+                @apply transition-all duration-300 ease-in-out;
+            }
+        }
+
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        /* 背景切换动画 */
+        .bg-transition {
+            transition: background-image 1s ease-in-out;
+        }
+
+        /* 雨滴动画 */
+        .rain {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .raindrop {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.5);
+            width: 2px;
+            height: 20px;
+            animation: fall linear infinite;
+        }
+        @keyframes fall {
+            0% {
+                transform: translateY(-20px);
+                opacity: 0;
+            }
+            10% {
+                opacity: 1;
+            }
+            90% {
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(100vh);
+                opacity: 0;
+            }
+        }
+
+        /* 雾霾动画 */
+        .haze {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: rgba(200, 200, 200, 0.3);
+            animation: haze-move 20s linear infinite;
+        }
+        @keyframes haze-move {
+            0% {
+                transform: translateX(-10%);
+            }
+            100% {
+                transform: translateX(10%);
+            }
+        }
+
+        /* 晴天阳光动画 */
+        .sunray {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
+            animation: sunray-rotate 60s linear infinite;
+        }
+        @keyframes sunray-rotate {
+            0% {
+                transform: rotate(0deg);
+            }
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen font-sans text-light overflow-x-hidden">
+    <!-- 动态背景 -->
+    <div id="background" class="fixed inset-0 bg-cover bg-center bg-transition z-0">
+        <!-- 天气特效容器 -->
+        <div id="weather-effects" class="absolute inset-0 pointer-events-none"></div>
+    </div>
+
+    <!-- 主容器 -->
+    <div class="relative z-10 min-h-screen flex flex-col">
+        <!-- 导航栏 -->
+        <header class="bg-glass-dark py-4 px-6 shadow-lg">
+            <div class="container mx-auto flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <img src="https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/79fbaffb074f4b9e97b26a88ac39adff~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406896&x-signature=Hd1rsPgwxHMet4Zww9%2Br2TBULmM%3D" alt="Logo" class="w-10 h-10 rounded-full object-cover">
+                    <h1 class="text-2xl font-bold text-shadow">BangDream 迷途之子 天气查询</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="refresh-btn" class="bg-primary hover:bg-opacity-80 text-white px-4 py-2 rounded-full flex items-center space-x-2 transition-all-300">
+                        <i class="fa fa-refresh"></i>
+                        <span>刷新</span>
+                    </button>
+                    <button id="location-btn" class="bg-info hover:bg-opacity-80 text-white px-4 py-2 rounded-full flex items-center space-x-2 transition-all-300">
+                        <i class="fa fa-map-marker"></i>
+                        <span>定位</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 主内容区 -->
+        <main class="flex-grow container mx-auto px-4 py-8">
+            <!-- 加载动画 -->
+            <div id="loading" class="fixed inset-0 flex items-center justify-center bg-dark bg-opacity-50 z-50">
+                <div class="text-center">
+                    <div class="inline-block animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-primary"></div>
+                    <p class="mt-4 text-xl font-semibold">正在获取天气信息...</p>
+                </div>
+            </div>
+
+            <!-- 错误提示 -->
+            <div id="error" class="hidden bg-glass-dark p-6 rounded-xl shadow-lg max-w-md mx-auto animate-fade-in">
+                <div class="flex items-center space-x-4">
+                    <div class="text-danger text-4xl">
+                        <i class="fa fa-exclamation-circle"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold mb-2">获取天气信息失败</h3>
+                        <p id="error-message" class="text-gray-300">请检查网络连接或稍后重试</p>
+                        <button id="retry-btn" class="mt-4 bg-primary hover:bg-opacity-80 text-white px-4 py-2 rounded-full transition-all-300">
+                            重试
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 天气信息卡片 -->
+            <div id="weather-container" class="hidden">
+                <!-- 当前天气卡片 -->
+                <div class="bg-glass-dark p-6 rounded-xl shadow-lg mb-8 animate-fade-in">
+                    <div class="flex flex-col md:flex-row justify-between items-center">
+                        <div class="mb-6 md:mb-0">
+                            <div class="flex items-center space-x-3 mb-2">
+                                <h2 id="city-name" class="text-3xl font-bold text-shadow-lg">北京市</h2>
+                                <span id="update-time" class="text-sm text-gray-300">更新于 12:00</span>
+                            </div>
+                            <p id="date" class="text-xl text-gray-300 mb-4">2023年6月15日 星期四</p>
+                            <div class="flex items-center space-x-4">
+                                <div id="weather-icon" class="text-6xl">
+                                    <i class="fa fa-sun-o"></i>
+                                </div>
+                                <div>
+                                    <p id="weather-desc" class="text-2xl mb-1">晴</p>
+                                    <div class="flex items-center space-x-2">
+                                        <span id="temperature" class="text-5xl font-bold text-shadow-lg">28°C</span>
+                                        <div>
+                                            <p class="text-sm text-gray-300"><i class="fa fa-arrow-up"></i> 32°C</p>
+                                            <p class="text-sm text-gray-300"><i class="fa fa-arrow-down"></i> 24°C</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4 w-full md:w-auto">
+                            <div class="flex items-center space-x-3 bg-white bg-opacity-10 p-3 rounded-lg">
+                                <i class="fa fa-tint text-info text-2xl"></i>
+                                <div>
+                                    <p class="text-sm text-gray-300">湿度</p>
+                                    <p id="humidity" class="text-lg font-semibold">45%</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3 bg-white bg-opacity-10 p-3 rounded-lg">
+                                <i class="fa fa-location-arrow text-warning text-2xl"></i>
+                                <div>
+                                    <p class="text-sm text-gray-300">风力</p>
+                                    <p id="wind" class="text-lg font-semibold">3级 东风</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3 bg-white bg-opacity-10 p-3 rounded-lg">
+                                <i class="fa fa-cloud text-secondary text-2xl"></i>
+                                <div>
+                                    <p class="text-sm text-gray-300">云量</p>
+                                    <p id="clouds" class="text-lg font-semibold">10%</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center space-x-3 bg-white bg-opacity-10 p-3 rounded-lg">
+                                <i class="fa fa-eye text-success text-2xl"></i>
+                                <div>
+                                    <p class="text-sm text-gray-300">能见度</p>
+                                    <p id="visibility" class="text-lg font-semibold">10km</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 空气质量卡片 -->
+                <div class="bg-glass-dark p-6 rounded-xl shadow-lg mb-8 animate-slide-up" style="animation-delay: 0.2s;">
+                    <h3 class="text-2xl font-bold mb-4 text-shadow">空气质量</h3>
+                    <div class="flex flex-col md:flex-row justify-between items-center">
+                        <div class="flex items-center space-x-6 mb-6 md:mb-0">
+                            <div class="text-center">
+                                <div id="aqi-value" class="text-5xl font-bold mb-2 text-shadow-lg">65</div>
+                                <div id="aqi-level" class="px-4 py-1 rounded-full text-white font-semibold" style="background-color: #F59E0B;">良</div>
+                            </div>
+                            <div>
+                                <p id="aqi-desc" class="text-lg mb-2">空气质量可接受，但某些污染物可能对极少数异常敏感人群健康有较弱影响</p>
+                                <p id="aqi-advice" class="text-gray-300">极少数异常敏感人群应减少户外活动</p>
+                            </div>
+                        </div>
+                        <div class="w-full md:w-1/2 lg:w-1/3">
+                            <canvas id="air-quality-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 24小时预报 -->
+                <div class="bg-glass-dark p-6 rounded-xl shadow-lg mb-8 animate-slide-up" style="animation-delay: 0.4s;">
+                    <h3 class="text-2xl font-bold mb-4 text-shadow">24小时预报</h3>
+                    <div class="overflow-x-auto pb-4">
+                        <div class="flex space-x-6 min-w-max">
+                            <div id="hourly-forecast" class="flex space-x-6"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 角色展示区 -->
+                <div class="bg-glass-dark p-6 rounded-xl shadow-lg animate-slide-up" style="animation-delay: 0.6s;">
+                    <h3 class="text-2xl font-bold mb-4 text-shadow">今日角色</h3>
+                    <div class="flex flex-col md:flex-row items-center">
+                        <div class="w-full md:w-1/3 mb-6 md:mb-0 flex justify-center">
+                            <img id="character-image" src="https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/79fbaffb074f4b9e97b26a88ac39adff~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406896&x-signature=Hd1rsPgwxHMet4Zww9%2Br2TBULmM%3D" alt="角色" class="w-64 h-auto rounded-lg shadow-xl">
+                        </div>
+                        <div class="w-full md:w-2/3 md:pl-8">
+                            <h4 id="character-name" class="text-3xl font-bold mb-3 text-shadow-lg">高松灯</h4>
+                            <p id="character-desc" class="text-lg mb-4">MyGO!!!!!乐队的主唱，性格内向但有着强烈的音乐热情。在晴朗的天气里，她的笑容如同阳光般温暖。</p>
+                            <div class="flex flex-wrap gap-3">
+                                <span class="bg-primary bg-opacity-20 text-primary px-3 py-1 rounded-full text-sm">主唱</span>
+                                <span class="bg-secondary bg-opacity-20 text-secondary px-3 py-1 rounded-full text-sm">内向</span>
+                                <span class="bg-success bg-opacity-20 text-success px-3 py-1 rounded-full text-sm">音乐热情</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 页脚 -->
+        <footer class="bg-glass-dark py-4 px-6 mt-auto">
+            <div class="container mx-auto text-center text-gray-400 text-sm">
+                <p>© 2026 BangDream迷途之子天气查询 | 数据来源：OpenWeatherMap</p>
+                <p class="mt-1">本网站仅供学习使用，非官方应用</p>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // 配置信息
+        const config = {
+            // 使用免费的OpenWeatherMap API，每天限制60次调用
+            weatherApiKey: 'YOUR_API_KEY', // 请替换为您的API密钥
+            weatherApiBaseUrl: 'https://api.openweathermap.org/data/2.5',
+            geoApiBaseUrl: 'https://api.openweathermap.org/geo/1.0',
+        };
+
+        // 天气类型对应的背景和角色
+        const weatherThemes = {
+            // 晴天
+            'Clear': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '高松灯',
+                    image: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/79fbaffb074f4b9e97b26a88ac39adff~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406896&x-signature=Hd1rsPgwxHMet4Zww9%2Br2TBULmM%3D',
+                    description: 'MyGO!!!!!乐队的主唱，性格内向但有着强烈的音乐热情。在晴朗的天气里，她的笑容如同阳光般温暖。',
+                    icon: 'fa-sun-o',
+                    color: 'text-yellow-400'
+                },
+                effect: 'sunray'
+            },
+            // 多云
+            'Clouds': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '千早爱音',
+                    image: 'https://p11-doubao-search-sign.byteimg.com/ecom-shop-material/jpeg_m_df221e4c6e45eba35ed918eff62501a6_sx_182304_www1029-1500~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406896&x-signature=3esD1LCvCtp6JFPe6bYHSb%2BqiYQ%3D',
+                    description: 'MyGO!!!!!乐队的吉他手，开朗活泼的性格如同多变的云朵。多云的天气正适合她展现多样的魅力。',
+                    icon: 'fa-cloud',
+                    color: 'text-gray-300'
+                },
+                effect: null
+            },
+            // 雨
+            'Rain': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-a9rns2rl98-image.image?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '要乐奈',
+                    image: 'https://p3-doubao-search-sign.byteimg.com/ecom-shop-material/jpeg_m_7913e1d68dab56281d13add0c1955866_sx_445067_www1500-1500~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406896&x-signature=DNuAvpfQVklA4UFnbGpxtEdGWgE%3D',
+                    description: 'MyGO!!!!!乐队的吉他手，有着神秘的气质。雨天的忧郁氛围与她的个性相得益彰，仿佛在诉说着内心的故事。',
+                    icon: 'fa-tint',
+                    color: 'text-blue-400'
+                },
+                effect: 'rain'
+            },
+            // 雾/霾
+            'Mist': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-a9rns2rl98-image.image?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '长崎爽世',
+                    image: 'https://p11-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/34b16e141b91414a8a9f0bed69000f71~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406917&x-signature=axeUMTPkJm9lbv86mLWaibHAsB8%3D',
+                    description: 'MyGO!!!!!乐队的贝斯手，温柔体贴的大姐姐。雾霾天气的朦胧感与她沉稳的性格相呼应，给人一种安心的感觉。',
+                    icon: 'fa-cloud',
+                    color: 'text-gray-400'
+                },
+                effect: 'haze'
+            },
+            'Fog': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-a9rns2rl98-image.image?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '长崎爽世',
+                    image: 'https://p11-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/34b16e141b91414a8a9f0bed69000f71~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406917&x-signature=axeUMTPkJm9lbv86mLWaibHAsB8%3D',
+                    description: 'MyGO!!!!!乐队的贝斯手，温柔体贴的大姐姐。雾霾天气的朦胧感与她沉稳的性格相呼应，给人一种安心的感觉。',
+                    icon: 'fa-cloud',
+                    color: 'text-gray-400'
+                },
+                effect: 'haze'
+            },
+            'Haze': {
+                background: 'https://p3-flow-imagex-sign.byteimg.com/tos-cn-i-a9rns2rl98/rc/pc/super_tool/e80333546ec2440c9c358232511ed0cf~tplv-a9rns2rl98-image.image?lk3s=8e244e95&rcl=20260422184748130ECC8C96A1F35BCBFF&rrcfp=f06b921b&x-expires=1792406917&x-signature=j5Yxn%2BWW9bGMoRyl4N8w%2FfDE%3D',
+                character: {
+                    name: '长崎爽世',
+                    image: 'https://p11-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/34b16e141b91414a8a9f0bed69000f71~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406917&x-signature=axeUMTPkJm9lbv86mLWaibHAsB8%3D',
+                    description: 'MyGO!!!!!乐队的贝斯手，温柔体贴的大姐姐。雾霾天气的朦胧感与她沉稳的性格相呼应，给人一种安心的感觉。',
+                    icon: 'fa-cloud',
+                    color: 'text-gray-400'
+                },
+                effect: 'haze'
+            },
+            // 雪
+            'Snow': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-a9rns2rl98-image.image?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '椎名立希',
+                    image: 'https://p26-doubao-search-sign.byteimg.com/ecom-shop-material/jpeg_m_3fa1fcfe8fa2829a037f639f6dbb93e5_sx_359624_www1440-1440~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406917&x-signature=CGvH9nFYKOwYpTuWJrV8N8w%2FfDE%3D',
+                    description: 'MyGO!!!!!乐队的鼓手，有着活泼的性格。雪天的纯净与她的朝气相互映衬，仿佛整个世界都充满了活力。',
+                    icon: 'fa-snowflake-o',
+                    color: 'text-blue-100'
+                },
+                effect: null
+            },
+            // 默认
+            'default': {
+                background: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/5c8d42c6e54042648b1ee77b3ec6d051~tplv-a9rns2rl98-image.image?lk3s=feb11e32&x-expires=1792407931&x-signature=v0m9A5tITxwDWXQOVb3IPO6%2Fm68%3D',
+                character: {
+                    name: '高松灯',
+                    image: 'https://p26-doubao-search-sign.byteimg.com/tos-cn-i-xv4ileqgde/79fbaffb074f4b9e97b26a88ac39adff~tplv-be4g95zd3a-image.jpeg?lk3s=feb11e32&x-expires=1792406896&x-signature=Hd1rsPgwxHMet4Zww9%2Br2TBULmM%3D',
+                    description: 'MyGO!!!!!乐队的主唱，性格内向但有着强烈的音乐热情。无论什么天气，她对音乐的热爱都不会改变。',
+                    icon: 'fa-music',
+                    color: 'text-purple-400'
+                },
+                effect: null
+            }
+        };
+
+        // 空气质量指数级别
+        const aqiLevels = [
+            { range: [0, 50], level: '优', color: '#10B981', description: '空气质量令人满意，基本无空气污染', advice: '各类人群可正常活动' },
+            { range: [51, 100], level: '良', color: '#F59E0B', description: '空气质量可接受，但某些污染物可能对极少数异常敏感人群健康有较弱影响', advice: '极少数异常敏感人群应减少户外活动' },
+            { range: [101, 150], level: '轻度污染', color: '#F97316', description: '易感人群症状有轻度加剧，健康人群可能出现刺激症状', advice: '儿童、老年人及心脏病、呼吸系统疾病患者应减少长时间、高强度的户外锻炼' },
+            { range: [151, 200], level: '中度污染', color: '#EF4444', description: '进一步加剧易感人群症状，可能对健康人群心脏、呼吸系统有影响', advice: '儿童、老年人及心脏病、呼吸系统疾病患者避免长时间、高强度的户外锻炼，一般人群适量减少户外运动' },
+            { range: [201, 300], level: '重度污染', color: '#8B5CF6', description: '心脏病和肺病患者症状显著加剧，运动耐受力降低，健康人群普遍出现症状', advice: '儿童、老年人及心脏病、肺病患者应停留在室内，停止户外运动，一般人群减少户外运动' },
+            { range: [301, 500], level: '严重污染', color: '#991B1B', description: '健康人群运动耐受力降低，有明显强烈症状，提前出现某些疾病', advice: '儿童、老年人和病人应当留在室内，避免体力消耗，一般人群应避免户外活动' }
+        ];
+
+        // DOM元素
+        const elements = {
+            background: document.getElementById('background'),
+            weatherEffects: document.getElementById('weather-effects'),
+            loading: document.getElementById('loading'),
+            error: document.getElementById('error'),
+            errorMessage: document.getElementById('error-message'),
+            retryBtn: document.getElementById('retry-btn'),
+            refreshBtn: document.getElementById('refresh-btn'),
+            locationBtn: document.getElementById('location-btn'),
+            weatherContainer: document.getElementById('weather-container'),
+            cityName: document.getElementById('city-name'),
+            updateTime: document.getElementById('update-time'),
+            date: document.getElementById('date'),
+            weatherIcon: document.getElementById('weather-icon'),
+            weatherDesc: document.getElementById('weather-desc'),
+            temperature: document.getElementById('temperature'),
+            humidity: document.getElementById('humidity'),
+            wind: document.getElementById('wind'),
+            clouds: document.getElementById('clouds'),
+            visibility: document.getElementById('visibility'),
+            aqiValue: document.getElementById('aqi-value'),
+            aqiLevel: document.getElementById('aqi-level'),
+            aqiDesc: document.getElementById('aqi-desc'),
+            aqiAdvice: document.getElementById('aqi-advice'),
+            hourlyForecast: document.getElementById('hourly-forecast'),
+            characterImage: document.getElementById('character-image'),
+            characterName: document.getElementById('character-name'),
+            characterDesc: document.getElementById('character-desc')
+        };
+
+        // 模拟数据（用于演示）
+        const mockWeatherData = {
+            coord: { lon: 116.3972, lat: 39.9075 },
+            weather: [{ id: 800, main: 'Clear', description: '晴天', icon: '01d' }],
+            base: 'stations',
+            main: {
+                temp: 28.5,
+                feels_like: 29.2,
+                temp_min: 24.8,
+                temp_max: 32.1,
+                pressure: 1012,
+                humidity: 45
+            },
+            visibility: 10000,
+            wind: { speed: 3.6, deg: 120, gust: 5.2 },
+            clouds: { all: 10 },
+            dt: 1686820800,
+            sys: {
+                type: 1,
+                id: 9609,
+                country: 'CN',
+                sunrise: 1686782400,
+                sunset: 1686836400
+            },
+            timezone: 28800,
+            id: 1816670,
+            name: '北京市',
+            cod: 200
+        };
+
+        const mockAirQualityData = {
+            coord: [116.3972, 39.9075],
+            list: [{
+                main: { aqi: 2 }, // 1:优, 2:良, 3:轻度污染, 4:中度污染, 5:重度污染, 6:严重污染
+                components: {
+                    co: 420.5,
+                    no: 0.5,
+                    no2: 12.8,
+                    o3: 105.2,
+                    so2: 8.5,
+                    pm2_5: 18.7,
+                    pm10: 35.2,
+                    nh3: 4.2
+                },
+                dt: 1686820800
+            }]
+        };
+
+        const mockHourlyForecast = [
+            { dt: 1686820800, temp: 28.5, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1686831600, temp: 29.2, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1686842400, temp: 30.1, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1686853200, temp: 31.5, weather: [{ main: 'Clouds', icon: '02d' }] },
+            { dt: 1686864000, temp: 32.1, weather: [{ main: 'Clouds', icon: '02d' }] },
+            { dt: 1686874800, temp: 31.8, weather: [{ main: 'Clouds', icon: '02d' }] },
+            { dt: 1686885600, temp: 30.5, weather: [{ main: 'Clouds', icon: '03d' }] },
+            { dt: 1686896400, temp: 29.2, weather: [{ main: 'Clouds', icon: '03d' }] },
+            { dt: 1686907200, temp: 28.0, weather: [{ main: 'Clouds', icon: '03d' }] },
+            { dt: 1686918000, temp: 26.8, weather: [{ main: 'Clouds', icon: '04d' }] },
+            { dt: 1686928800, temp: 25.5, weather: [{ main: 'Clouds', icon: '04d' }] },
+            { dt: 1686939600, temp: 24.8, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1686950400, temp: 24.2, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1686961200, temp: 23.8, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1686972000, temp: 23.5, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1686982800, temp: 23.2, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1686993600, temp: 23.0, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1687004400, temp: 23.5, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1687015200, temp: 24.0, weather: [{ main: 'Clear', icon: '01n' }] },
+            { dt: 1687026000, temp: 24.8, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1687036800, temp: 25.5, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1687047600, temp: 26.8, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1687058400, temp: 27.5, weather: [{ main: 'Clear', icon: '01d' }] },
+            { dt: 1687069200, temp: 28.0, weather: [{ main: 'Clear', icon: '01d' }] }
+        ];
+
+        // 初始化函数
+        async function init() {
+            try {
+                // 显示加载动画
+                elements.loading.classList.remove('hidden');
+                elements.error.classList.add('hidden');
+                elements.weatherContainer.classList.add('hidden');
+
+                // 直接使用模拟数据，跳过地理位置获取和API调用
+                const weatherData = mockWeatherData;
+                const airQualityData = mockAirQualityData;
+                const hourlyForecastData = mockHourlyForecast;
+
+                // 更新UI
+                updateWeatherUI(weatherData, airQualityData, hourlyForecastData);
+
+                // 隐藏加载动画，显示天气信息
+                elements.loading.classList.add('hidden');
+                elements.weatherContainer.classList.remove('hidden');
+            } catch (error) {
+                console.error('获取天气信息失败:', error);
+
+                // 显示错误信息
+                elements.loading.classList.add('hidden');
+                elements.error.classList.remove('hidden');
+                elements.errorMessage.textContent = error.message || '请检查网络连接或稍后重试';
+            }
+        }
+
+        // 获取用户当前位置
+        function getCurrentPosition() {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    reject(new Error('浏览器不支持地理位置功能'));
+                    return;
+                }
+
+                navigator.geolocation.getCurrentPosition(
+                    position => resolve(position),
+                    error => {
+                        console.error('获取位置失败:', error);
+                        // 使用默认位置（北京）
+                        resolve({ coords: { latitude: 39.9075, longitude: 116.3972 } });
+                    }
+                );
+            });
+        }
+
+        // 获取天气数据
+        async function fetchWeatherData(lat, lon) {
+            try {
+                const response = await fetch(
+                    `${config.weatherApiBaseUrl}/weather?lat=${lat}&lon=${lon}&units=metric&lang=zh_cn&appid=${config.weatherApiKey}`
+                );
+
+                if (!response.ok) {
+                    throw new Error(`API请求失败: ${response.status}`);
+                }
+
+                return await response.json();
+            } catch (error) {
+                console.error('获取天气数据失败:', error);
+                throw error;
+            }
+        }
+
+        // 获取空气质量数据
+        async function fetchAirQualityData(lat, lon) {
+            try {
+                const response = await fetch(
+                    `${config.weatherApiBaseUrl}/air_pollution?lat=${lat}&lon=${lon}&appid=${config.weatherApiKey}`
+                );
+
+                if (!response.ok) {
+                    throw new Error(`API请求失败: ${response.status}`);
+                }
+
+                return await response.json();
+            } catch (error) {
+                console.error('获取空气质量数据失败:', error);
+                throw error;
+            }
+        }
+
+        // 获取每小时预报数据
+        async function fetchHourlyForecast(lat, lon) {
+            try {
+                const response = await fetch(
+                    `${config.weatherApiBaseUrl}/forecast?lat=${lat}&lon=${lon}&units=metric&lang=zh_cn&cnt=24&appid=${config.weatherApiKey}`
+                );
+
+                if (!response.ok) {
+                    throw new Error(`API请求失败: ${response.status}`);
+                }
+
+                const data = await response.json();
+                return data.list;
+            } catch (error) {
+                console.error('获取每小时预报数据失败:', error);
+                throw error;
+            }
+        }
+
+        // 更新天气UI
+        function updateWeatherUI(weatherData, airQualityData, hourlyForecastData) {
+            // 更新基本信息
+            elements.cityName.textContent = weatherData.name;
+
+            const now = new Date();
+            elements.updateTime.textContent = `更新于 ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+            elements.date.textContent = formatDate(now);
+
+            // 更新天气信息
+            const weather = weatherData.weather[0];
+            elements.weatherDesc.textContent = weather.description;
+            elements.temperature.textContent = `${Math.round(weatherData.main.temp)}°C`;
+            elements.humidity.textContent = `${weatherData.main.humidity}%`;
+            elements.wind.textContent = `${getWindLevel(weatherData.wind.speed)} ${getWindDirection(weatherData.wind.deg)}`;
+            elements.clouds.textContent = `${weatherData.clouds.all}%`;
+            elements.visibility.textContent = `${(weatherData.visibility / 1000).toFixed(1)}km`;
+
+            // 设置天气图标
+            elements.weatherIcon.innerHTML = `<i class="fa fa-${getWeatherIcon(weather.main)} ${getWeatherIconColor(weather.main)} text-6xl"></i>`;
+
+            // 更新空气质量信息
+            const aqi = airQualityData.list[0].main.aqi;
+            const aqiInfo = getAQIInfo(aqi);
+            elements.aqiValue.textContent = aqi * 50; // 简化计算，实际应根据各污染物计算
+            elements.aqiLevel.textContent = aqiInfo.level;
+            elements.aqiLevel.style.backgroundColor = aqiInfo.color;
+            elements.aqiDesc.textContent = aqiInfo.description;
+            elements.aqiAdvice.textContent = aqiInfo.advice;
+
+            // 创建空气质量图表
+            createAirQualityChart(airQualityData.list[0].components);
+
+            // 更新每小时预报
+            updateHourlyForecast(hourlyForecastData);
+
+            // 更新背景和角色
+            updateTheme(weather.main);
+        }
+
+        // 创建空气质量图表
+        function createAirQualityChart(components) {
+            const ctx = document.getElementById('air-quality-chart').getContext('2d');
+
+            // 销毁之前的图表（如果存在）
+            if (window.airQualityChart) {
+                window.airQualityChart.destroy();
+            }
+
+            window.airQualityChart = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['PM2.5', 'PM10', 'SO2', 'NO2', 'O3', 'CO'],
+                    datasets: [{
+                        label: '污染物浓度',
+                        data: [
+                            components.pm2_5,
+                            components.pm10,
+                            components.so2,
+                            components.no2,
+                            components.o3,
+                            components.co / 100 // 缩放CO值以便在图表上显示
+                        ],
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        borderColor: 'rgba(59, 130, 246, 0.8)',
+                        pointBackgroundColor: 'rgba(59, 130, 246, 1)',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: 'rgba(59, 130, 246, 1)'
+                    }]
+                },
+                options: {
+                    scales: {
+                        r: {
+                            angleLines: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            },
+                            pointLabels: {
+                                color: 'rgba(255, 255, 255, 0.7)'
+                            },
+                            ticks: {
+                                color: 'rgba(255, 255, 255, 0.5)',
+                                backdropColor: 'transparent'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        // 更新每小时预报
+        function updateHourlyForecast(data) {
+            elements.hourlyForecast.innerHTML = '';
+
+            data.forEach(item => {
+                const time = new Date(item.dt * 1000);
+                const hour = time.getHours().toString().padStart(2, '0');
+                const temp = Math.round(item.temp);
+                const weather = item.weather[0];
+
+                const forecastItem = document.createElement('div');
+                forecastItem.className = 'flex flex-col items-center bg-white bg-opacity-10 p-4 rounded-lg min-w-[80px]';
+                forecastItem.innerHTML = `
+                    <p class="text-sm mb-2">${hour}:00</p>
+                    <i class="fa fa-${getWeatherIcon(weather.main)} ${getWeatherIconColor(weather.main)} text-2xl mb-2"></i>
+                    <p class="font-semibold">${temp}°C</p>
+                `;
+
+                elements.hourlyForecast.appendChild(forecastItem);
+            });
+        }
+
+        // 更新主题（背景和角色）
+        function updateTheme(weatherType) {
+            // 获取对应的主题
+            const theme = weatherThemes[weatherType] || weatherThemes['default'];
+
+            // 更新背景
+            elements.background.style.backgroundImage = `url(${theme.background})`;
+
+            // 更新角色信息
+            elements.characterImage.src = theme.character.image;
+            elements.characterImage.alt = theme.character.name;
+            elements.characterName.textContent = theme.character.name;
+            elements.characterDesc.textContent = theme.character.description;
+
+            // 更新天气特效
+            updateWeatherEffects(theme.effect);
+        }
+
+        // 更新天气特效
+        function updateWeatherEffects(effectType) {
+            // 清除之前的特效
+            elements.weatherEffects.innerHTML = '';
+
+            if (!effectType) return;
+
+            if (effectType === 'rain') {
+                // 创建雨滴效果
+                const rainContainer = document.createElement('div');
+                rainContainer.className = 'rain';
+
+                // 创建多个雨滴
+                for (let i = 0; i < 100; i++) {
+                    const raindrop = document.createElement('div');
+                    raindrop.className = 'raindrop';
+                    raindrop.style.left = `${Math.random() * 100}%`;
+                    raindrop.style.animationDuration = `${Math.random() * 1 + 0.5}s`;
+                    raindrop.style.animationDelay = `${Math.random() * 2}s`;
+                    rainContainer.appendChild(raindrop);
+                }
+
+                elements.weatherEffects.appendChild(rainContainer);
+            } else if (effectType === 'haze') {
+                // 创建雾霾效果
+                const hazeContainer = document.createElement('div');
+                hazeContainer.className = 'haze';
+                elements.weatherEffects.appendChild(hazeContainer);
+            } else if (effectType === 'sunray') {
+                // 创建阳光效果
+                const sunrayContainer = document.createElement('div');
+                sunrayContainer.className = 'sunray';
+                elements.weatherEffects.appendChild(sunrayContainer);
+            }
+        }
+
+        // 格式化日期
+        function formatDate(date) {
+            const year = date.getFullYear();
+            const month = date.getMonth() + 1;
+            const day = date.getDate();
+            const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+            const weekday = weekdays[date.getDay()];
+
+            return `${year}年${month}月${day}日 ${weekday}`;
+        }
+
+        // 获取风力等级
+        function getWindLevel(speed) {
+            if (speed < 0.3) return '0级';
+            if (speed < 1.6) return '1级';
+            if (speed < 3.4) return '2级';
+            if (speed < 5.5) return '3级';
+            if (speed < 8.0) return '4级';
+            if (speed < 10.8) return '5级';
+            if (speed < 13.9) return '6级';
+            if (speed < 17.2) return '7级';
+            if (speed < 20.8) return '8级';
+            if (speed < 24.5) return '9级';
+            if (speed < 28.5) return '10级';
+            if (speed < 32.7) return '11级';
+            return '12级及以上';
+        }
+
+        // 获取风向
+        function getWindDirection(deg) {
+            const directions = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
+            const index = Math.round(deg / 45) % 8;
+            return directions[index] + '风';
+        }
+
+        // 获取天气图标
+        function getWeatherIcon(weather) {
+            switch (weather) {
+                case 'Clear': return 'sun-o';
+                case 'Clouds': return 'cloud';
+                case 'Rain': return 'tint';
+                case 'Drizzle': return 'tint';
+                case 'Thunderstorm': return 'bolt';
+                case 'Snow': return 'snowflake-o';
+                case 'Mist':
+                case 'Smoke':
+                case 'Haze':
+                case 'Dust':
+                case 'Fog':
+                case 'Sand':
+                case 'Ash':
+                case 'Squall':
+                case 'Tornado': return 'cloud';
+                default: return 'question';
+            }
+        }
+
+        // 获取天气图标颜色
+        function getWeatherIconColor(weather) {
+            switch (weather) {
+                case 'Clear': return 'text-yellow-400';
+                case 'Clouds': return 'text-gray-300';
+                case 'Rain':
+                case 'Drizzle': return 'text-blue-400';
+                case 'Thunderstorm': return 'text-purple-400';
+                case 'Snow': return 'text-blue-100';
+                case 'Mist':
+                case 'Smoke':
+                case 'Haze':
+                case 'Dust':
+                case 'Fog':
+                case 'Sand':
+                case 'Ash':
+                case 'Squall':
+                case 'Tornado': return 'text-gray-400';
+                default: return 'text-gray-300';
+            }
+        }
+
+        // 获取AQI信息
+        function getAQIInfo(aqi) {
+            // OpenWeatherMap的AQI范围是1-5，需要映射到0-500的范围
+            const aqiValue = aqi * 50;
+
+            for (const level of aqiLevels) {
+                if (aqiValue >= level.range[0] && aqiValue <= level.range[1]) {
+                    return level;
+                }
+            }
+
+            return aqiLevels[aqiLevels.length - 1]; // 默认返回最高污染级别
+        }
+
+        // 事件监听
+        document.addEventListener('DOMContentLoaded', init);
+        elements.retryBtn.addEventListener('click', init);
+        elements.refreshBtn.addEventListener('click', init);
+        elements.locationBtn.addEventListener('click', () => {
+            // 模拟位置更新
+            alert('位置已更新为北京市');
+            init();
+        });
+    </script>
+</body>
+</html>
