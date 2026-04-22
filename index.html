@@ -345,7 +345,7 @@
         // 配置信息
         const config = {
             // 使用免费的OpenWeatherMap API，每天限制60次调用
-            weatherApiKey: '67637dafb95bdbe8d28c4cc5e84d6d87', // 请替换为您的API密钥
+            weatherApiKey: '67637dafb95bdbe8d28c4cc5e84d6d87', // 用户提供的API密钥
             weatherApiBaseUrl: 'https://api.openweathermap.org/data/2.5',
             geoApiBaseUrl: 'https://api.openweathermap.org/geo/1.0',
         };
@@ -572,14 +572,29 @@
                 elements.error.classList.add('hidden');
                 elements.weatherContainer.classList.add('hidden');
 
-                // 直接使用模拟数据，跳过地理位置获取和API调用
-                //const weatherData = mockWeatherData;
-                //const airQualityData = mockAirQualityData;
-                //const hourlyForecastData = mockHourlyForecast;
-
-                const weatherData = await fetchWeatherData(position.coords.latitude, position.coords.longitude);
-                const airQualityData = await fetchAirQualityData(position.coords.latitude, position.coords.longitude);
-                const hourlyForecastData = await fetchHourlyForecast(position.coords.latitude, position.coords.longitude);
+                // 获取用户当前位置
+                const position = await getCurrentPosition();
+                const { latitude, longitude } = position.coords;
+                console.log('获取到位置:', { latitude, longitude });
+                
+                // 尝试获取天气数据，如果失败则使用模拟数据
+                let weatherData, airQualityData, hourlyForecastData;
+                try {
+                    // 获取天气数据
+                    weatherData = await fetchWeatherData(latitude, longitude);
+                    airQualityData = await fetchAirQualityData(latitude, longitude);
+                    hourlyForecastData = await fetchHourlyForecast(latitude, longitude);
+                    console.log('成功从API获取天气数据');
+                } catch (apiError) {
+                    console.warn('API请求失败，使用模拟数据:', apiError);
+                    // 使用模拟数据
+                    weatherData = mockWeatherData;
+                    airQualityData = mockAirQualityData;
+                    hourlyForecastData = mockHourlyForecast;
+                    
+                    // 显示使用模拟数据的提示
+                    showNotification('API请求失败，显示模拟天气数据', 'warning');
+                }
 
                 // 更新UI
                 updateWeatherUI(weatherData, airQualityData, hourlyForecastData);
@@ -588,12 +603,24 @@
                 elements.loading.classList.add('hidden');
                 elements.weatherContainer.classList.remove('hidden');
             } catch (error) {
-                console.error('获取天气信息失败:', error);
-
+                console.error('初始化失败:', error);
+                
                 // 显示错误信息
                 elements.loading.classList.add('hidden');
                 elements.error.classList.remove('hidden');
                 elements.errorMessage.textContent = error.message || '请检查网络连接或稍后重试';
+                
+                // 显示详细的调试信息
+                const debugInfo = document.createElement('div');
+                debugInfo.className = 'mt-4 text-sm text-gray-400';
+                debugInfo.innerHTML = `
+                    <p><strong>调试信息:</strong></p>
+                    <p>错误类型: ${error.name}</p>
+                    <p>错误信息: ${error.message}</p>
+                    <p>API密钥: ${config.weatherApiKey}</p>
+                    <p>建议: 检查API密钥是否有效，或等待10分钟后重试</p>
+                `;
+                elements.error.appendChild(debugInfo);
             }
         }
 
@@ -622,11 +649,11 @@
                 const response = await fetch(
                     `${config.weatherApiBaseUrl}/weather?lat=${lat}&lon=${lon}&units=metric&lang=zh_cn&appid=${config.weatherApiKey}`
                 );
-
+                
                 if (!response.ok) {
                     throw new Error(`API请求失败: ${response.status}`);
                 }
-
+                
                 return await response.json();
             } catch (error) {
                 console.error('获取天气数据失败:', error);
@@ -640,11 +667,11 @@
                 const response = await fetch(
                     `${config.weatherApiBaseUrl}/air_pollution?lat=${lat}&lon=${lon}&appid=${config.weatherApiKey}`
                 );
-
+                
                 if (!response.ok) {
                     throw new Error(`API请求失败: ${response.status}`);
                 }
-
+                
                 return await response.json();
             } catch (error) {
                 console.error('获取空气质量数据失败:', error);
@@ -658,11 +685,11 @@
                 const response = await fetch(
                     `${config.weatherApiBaseUrl}/forecast?lat=${lat}&lon=${lon}&units=metric&lang=zh_cn&cnt=24&appid=${config.weatherApiKey}`
                 );
-
+                
                 if (!response.ok) {
                     throw new Error(`API请求失败: ${response.status}`);
                 }
-
+                
                 const data = await response.json();
                 return data.list;
             } catch (error) {
@@ -675,11 +702,11 @@
         function updateWeatherUI(weatherData, airQualityData, hourlyForecastData) {
             // 更新基本信息
             elements.cityName.textContent = weatherData.name;
-
+            
             const now = new Date();
             elements.updateTime.textContent = `更新于 ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
             elements.date.textContent = formatDate(now);
-
+            
             // 更新天气信息
             const weather = weatherData.weather[0];
             elements.weatherDesc.textContent = weather.description;
@@ -688,10 +715,10 @@
             elements.wind.textContent = `${getWindLevel(weatherData.wind.speed)} ${getWindDirection(weatherData.wind.deg)}`;
             elements.clouds.textContent = `${weatherData.clouds.all}%`;
             elements.visibility.textContent = `${(weatherData.visibility / 1000).toFixed(1)}km`;
-
+            
             // 设置天气图标
             elements.weatherIcon.innerHTML = `<i class="fa fa-${getWeatherIcon(weather.main)} ${getWeatherIconColor(weather.main)} text-6xl"></i>`;
-
+            
             // 更新空气质量信息
             const aqi = airQualityData.list[0].main.aqi;
             const aqiInfo = getAQIInfo(aqi);
@@ -700,13 +727,13 @@
             elements.aqiLevel.style.backgroundColor = aqiInfo.color;
             elements.aqiDesc.textContent = aqiInfo.description;
             elements.aqiAdvice.textContent = aqiInfo.advice;
-
+            
             // 创建空气质量图表
             createAirQualityChart(airQualityData.list[0].components);
-
+            
             // 更新每小时预报
             updateHourlyForecast(hourlyForecastData);
-
+            
             // 更新背景和角色
             updateTheme(weather.main);
         }
@@ -714,12 +741,12 @@
         // 创建空气质量图表
         function createAirQualityChart(components) {
             const ctx = document.getElementById('air-quality-chart').getContext('2d');
-
+            
             // 销毁之前的图表（如果存在）
             if (window.airQualityChart) {
                 window.airQualityChart.destroy();
             }
-
+            
             window.airQualityChart = new Chart(ctx, {
                 type: 'radar',
                 data: {
@@ -772,13 +799,13 @@
         // 更新每小时预报
         function updateHourlyForecast(data) {
             elements.hourlyForecast.innerHTML = '';
-
+            
             data.forEach(item => {
                 const time = new Date(item.dt * 1000);
                 const hour = time.getHours().toString().padStart(2, '0');
                 const temp = Math.round(item.temp);
                 const weather = item.weather[0];
-
+                
                 const forecastItem = document.createElement('div');
                 forecastItem.className = 'flex flex-col items-center bg-white bg-opacity-10 p-4 rounded-lg min-w-[80px]';
                 forecastItem.innerHTML = `
@@ -786,7 +813,7 @@
                     <i class="fa fa-${getWeatherIcon(weather.main)} ${getWeatherIconColor(weather.main)} text-2xl mb-2"></i>
                     <p class="font-semibold">${temp}°C</p>
                 `;
-
+                
                 elements.hourlyForecast.appendChild(forecastItem);
             });
         }
@@ -795,16 +822,16 @@
         function updateTheme(weatherType) {
             // 获取对应的主题
             const theme = weatherThemes[weatherType] || weatherThemes['default'];
-
+            
             // 更新背景
             elements.background.style.backgroundImage = `url(${theme.background})`;
-
+            
             // 更新角色信息
             elements.characterImage.src = theme.character.image;
             elements.characterImage.alt = theme.character.name;
             elements.characterName.textContent = theme.character.name;
             elements.characterDesc.textContent = theme.character.description;
-
+            
             // 更新天气特效
             updateWeatherEffects(theme.effect);
         }
@@ -813,14 +840,14 @@
         function updateWeatherEffects(effectType) {
             // 清除之前的特效
             elements.weatherEffects.innerHTML = '';
-
+            
             if (!effectType) return;
-
+            
             if (effectType === 'rain') {
                 // 创建雨滴效果
                 const rainContainer = document.createElement('div');
                 rainContainer.className = 'rain';
-
+                
                 // 创建多个雨滴
                 for (let i = 0; i < 100; i++) {
                     const raindrop = document.createElement('div');
@@ -830,7 +857,7 @@
                     raindrop.style.animationDelay = `${Math.random() * 2}s`;
                     rainContainer.appendChild(raindrop);
                 }
-
+                
                 elements.weatherEffects.appendChild(rainContainer);
             } else if (effectType === 'haze') {
                 // 创建雾霾效果
@@ -852,7 +879,7 @@
             const day = date.getDate();
             const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
             const weekday = weekdays[date.getDay()];
-
+            
             return `${year}年${month}月${day}日 ${weekday}`;
         }
 
@@ -928,13 +955,13 @@
         function getAQIInfo(aqi) {
             // OpenWeatherMap的AQI范围是1-5，需要映射到0-500的范围
             const aqiValue = aqi * 50;
-
+            
             for (const level of aqiLevels) {
                 if (aqiValue >= level.range[0] && aqiValue <= level.range[1]) {
                     return level;
                 }
             }
-
+            
             return aqiLevels[aqiLevels.length - 1]; // 默认返回最高污染级别
         }
 
@@ -942,11 +969,124 @@
         document.addEventListener('DOMContentLoaded', init);
         elements.retryBtn.addEventListener('click', init);
         elements.refreshBtn.addEventListener('click', init);
-        elements.locationBtn.addEventListener('click', () => {
-            // 模拟位置更新
-            alert('位置已更新为北京市');
-            init();
+        elements.locationBtn.addEventListener('click', async () => {
+            try {
+                // 显示加载动画
+                elements.loading.classList.remove('hidden');
+                elements.error.classList.add('hidden');
+                elements.weatherContainer.classList.add('hidden');
+                
+                // 清除之前的调试信息
+                const oldDebugInfo = elements.error.querySelector('.mt-4');
+                if (oldDebugInfo) {
+                    oldDebugInfo.remove();
+                }
+                
+                // 获取用户当前位置
+                const position = await getCurrentPosition();
+                const { latitude, longitude } = position.coords;
+                console.log('获取到位置:', { latitude, longitude });
+                
+                // 尝试获取天气数据，如果失败则使用模拟数据
+                let weatherData, airQualityData, hourlyForecastData;
+                try {
+                    // 获取天气数据
+                    weatherData = await fetchWeatherData(latitude, longitude);
+                    airQualityData = await fetchAirQualityData(latitude, longitude);
+                    hourlyForecastData = await fetchHourlyForecast(latitude, longitude);
+                    console.log('成功从API获取天气数据');
+                    
+                    // 更新UI
+                    updateWeatherUI(weatherData, airQualityData, hourlyForecastData);
+                    
+                    // 显示成功提示
+                    showNotification(`已更新至${weatherData.name}的天气信息`, 'success');
+                } catch (apiError) {
+                    console.warn('API请求失败，使用模拟数据:', apiError);
+                    // 使用模拟数据
+                    weatherData = mockWeatherData;
+                    airQualityData = mockAirQualityData;
+                    hourlyForecastData = mockHourlyForecast;
+                    
+                    // 更新UI
+                    updateWeatherUI(weatherData, airQualityData, hourlyForecastData);
+                    
+                    // 显示使用模拟数据的提示
+                    showNotification('API请求失败，显示模拟天气数据', 'warning');
+                }
+                
+                // 隐藏加载动画，显示天气信息
+                elements.loading.classList.add('hidden');
+                elements.weatherContainer.classList.remove('hidden');
+                
+            } catch (error) {
+                console.error('更新位置失败:', error);
+                
+                // 显示错误信息
+                elements.loading.classList.add('hidden');
+                elements.error.classList.remove('hidden');
+                elements.errorMessage.textContent = error.message || '获取位置或天气信息失败，请重试';
+                
+                // 显示详细的调试信息
+                const debugInfo = document.createElement('div');
+                debugInfo.className = 'mt-4 text-sm text-gray-400';
+                debugInfo.innerHTML = `
+                    <p><strong>调试信息:</strong></p>
+                    <p>错误类型: ${error.name}</p>
+                    <p>错误信息: ${error.message}</p>
+                    <p>API密钥: ${config.weatherApiKey}</p>
+                    <p>建议: 检查API密钥是否有效，或等待10分钟后重试</p>
+                `;
+                elements.error.appendChild(debugInfo);
+            }
         });
+        
+        // 显示通知
+        function showNotification(message, type = 'info') {
+            // 创建通知元素
+            const notification = document.createElement('div');
+            
+            // 根据类型设置样式
+            let bgColor = 'bg-dark';
+            let icon = 'fa-info-circle';
+            
+            switch (type) {
+                case 'warning':
+                    bgColor = 'bg-warning';
+                    icon = 'fa-exclamation-triangle';
+                    break;
+                case 'error':
+                    bgColor = 'bg-danger';
+                    icon = 'fa-exclamation-circle';
+                    break;
+                case 'success':
+                    bgColor = 'bg-success';
+                    icon = 'fa-check-circle';
+                    break;
+                default:
+                    bgColor = 'bg-dark';
+                    icon = 'fa-info-circle';
+            }
+            
+            notification.className = `fixed top-20 right-4 ${bgColor} bg-opacity-90 text-white px-4 py-2 rounded-lg shadow-lg z-50 animate-fade-in flex items-center space-x-2`;
+            notification.innerHTML = `
+                <i class="fa ${icon}"></i>
+                <span>${message}</span>
+            `;
+            
+            // 添加到页面
+            document.body.appendChild(notification);
+            
+            // 3秒后自动移除
+            setTimeout(() => {
+                notification.classList.add('opacity-0', 'transition-opacity', 'duration-500');
+                setTimeout(() => {
+                    if (notification.parentNode) {
+                        notification.parentNode.removeChild(notification);
+                    }
+                }, 500);
+            }, 3000);
+        }
     </script>
 </body>
 </html>
