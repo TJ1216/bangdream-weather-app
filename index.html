@@ -345,7 +345,7 @@
         // 配置信息
         const config = {
             // 使用免费的OpenWeatherMap API，每天限制60次调用
-            weatherApiKey: 'YOUR_API_KEY', // 请替换为您的API密钥
+            weatherApiKey: '67637dafb95bdbe8d28c4cc5e84d6d87', // 请替换为您的API密钥
             weatherApiBaseUrl: 'https://api.openweathermap.org/data/2.5',
             geoApiBaseUrl: 'https://api.openweathermap.org/geo/1.0',
         };
@@ -573,9 +573,13 @@
                 elements.weatherContainer.classList.add('hidden');
 
                 // 直接使用模拟数据，跳过地理位置获取和API调用
-                const weatherData = mockWeatherData;
-                const airQualityData = mockAirQualityData;
-                const hourlyForecastData = mockHourlyForecast;
+                //const weatherData = mockWeatherData;
+                //const airQualityData = mockAirQualityData;
+                //const hourlyForecastData = mockHourlyForecast;
+
+                const weatherData = await fetchWeatherData(position.coords.latitude, position.coords.longitude);
+                const airQualityData = await fetchAirQualityData(position.coords.latitude, position.coords.longitude);
+                const hourlyForecastData = await fetchHourlyForecast(position.coords.latitude, position.coords.longitude);
 
                 // 更新UI
                 updateWeatherUI(weatherData, airQualityData, hourlyForecastData);
